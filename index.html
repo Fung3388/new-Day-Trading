@@ -46,7 +46,7 @@
     .btn:hover { background: var(--panel-hover); }
     .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
     .layout {
-      display: grid; grid-template-columns: 1fr 330px; gap: 16px; align-items: start;
+      display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start;
     }
     @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
 
@@ -114,11 +114,20 @@
       width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
       padding: 7px 10px; border-radius: 6px; font-size: 0.9rem;
     }
+    .rr-presets {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px;
+    }
+    .rr-btn {
+      background: #0f172a; color: var(--muted); border: 1px solid var(--border);
+      padding: 5px 0; border-radius: 6px; cursor: pointer; font-size: 0.78rem; font-weight: 600;
+    }
+    .rr-btn:hover { background: var(--panel-hover); color: var(--text); }
+    .rr-btn.active { background: #38bdf822; color: var(--accent); border-color: var(--accent); }
     .result-box {
       background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px; margin-top: 12px; font-size: 0.85rem;
+      padding: 12px; margin-top: 12px; font-size: 0.85rem;
     }
-    .res-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .res-row { display: flex; justify-content: space-between; margin-bottom: 7px; }
     .res-row:last-child { margin-bottom: 0; }
     .val-win { color: #f87171; font-weight: 700; }
     .val-loss { color: #4ade80; font-weight: 700; }
@@ -151,23 +160,29 @@
         </div>
         <div class="field">
           <label>預計進場價 (元)</label>
-          <input type="number" id="calc-entry" step="0.05" oninput="runCalc()" />
+          <input type="number" id="calc-entry" step="0.05" oninput="runCalc()" onchange="runCalc()" />
         </div>
         <div class="field">
           <label>停損價 (元) — 預設強弱分界/支撐</label>
-          <input type="number" id="calc-stop" step="0.05" oninput="runCalc()" />
+          <input type="number" id="calc-stop" step="0.05" oninput="runCalc()" onchange="runCalc()" />
         </div>
         <div class="field">
           <label>交易張數 (1張=1000股)</label>
-          <input type="number" id="calc-lots" value="1" min="1" step="1" oninput="runCalc()" />
+          <input type="number" id="calc-lots" value="1" min="1" step="1" oninput="runCalc()" onchange="runCalc()" />
         </div>
         <div class="field">
           <label>手續費折數 (例如 2.8 折填 0.28)</label>
-          <input type="number" id="calc-discount" value="0.28" step="0.01" oninput="runCalc()" />
+          <input type="number" id="calc-discount" value="0.28" step="0.01" oninput="runCalc()" onchange="runCalc()" />
         </div>
         <div class="field">
-          <label>風報比倍數 (1 : N，預設 3)</label>
-          <input type="number" id="calc-rr" value="3" min="0.5" max="10" step="0.5" oninput="runCalc()" />
+          <label>風報比倍數 (1 : N)</label>
+          <input type="number" id="calc-rr" value="3" min="0.5" max="10" step="0.5" oninput="onRRChange()" onchange="onRRChange()" />
+          <div class="rr-presets">
+            <button type="button" class="rr-btn" data-rr="1.5" onclick="setRR(1.5)">1:1.5</button>
+            <button type="button" class="rr-btn" data-rr="2" onclick="setRR(2)">1:2</button>
+            <button type="button" class="rr-btn" data-rr="2.5" onclick="setRR(2.5)">1:2.5</button>
+            <button type="button" class="rr-btn active" data-rr="3" onclick="setRR(3)">1:3</button>
+          </div>
         </div>
 
         <div class="result-box" id="calc-result">
@@ -178,7 +193,6 @@
   </div>
 
   <script>
-    // 若尚未放置 dashboard_data.json，預設使用 12/21 名單作為展示
     const FALLBACK_DATA = {
       data_date: "2026-12-18 (示範資料)",
       updated_at: "等待 GitHub Actions 自動寫入 dashboard_data.json",
@@ -221,6 +235,24 @@
       document.querySelectorAll(".controls .btn").forEach(b => b.classList.remove("active"));
       btnEl.classList.add("active");
       renderCards();
+    }
+
+    function setRR(val) {
+      document.getElementById("calc-rr").value = val;
+      syncRRButtons(val);
+      runCalc();
+    }
+
+    function onRRChange() {
+      const val = parseFloat(document.getElementById("calc-rr").value);
+      syncRRButtons(val);
+      runCalc();
+    }
+
+    function syncRRButtons(val) {
+      document.querySelectorAll(".rr-btn").forEach(btn => {
+        btn.classList.toggle("active", parseFloat(btn.dataset.rr) === val);
+      });
     }
 
     function getSignal(price, mid, support) {
@@ -288,9 +320,10 @@
     function runCalc() {
       const entry = parseFloat(document.getElementById("calc-entry").value);
       const stop = parseFloat(document.getElementById("calc-stop").value);
-      const lots = parseInt(document.getElementById("calc-lots").value) || 1;
+      const lots = parseInt(document.getElementById("calc-lots").value, 10) || 1;
       const discount = parseFloat(document.getElementById("calc-discount").value) || 0.28;
-      const rr = parseFloat(document.getElementById("calc-rr").value) || 3;
+      const rrRaw = parseFloat(document.getElementById("calc-rr").value);
+      const rr = (!isNaN(rrRaw) && rrRaw > 0) ? rrRaw : 3;
       const box = document.getElementById("calc-result");
 
       if (!entry || !stop || entry <= stop) {
@@ -311,11 +344,14 @@
       const costTarget = Math.round(entry * shares * feeRate) + Math.round(target * shares * (feeRate + taxRate));
       const netWin = Math.round((target - entry) * shares - costTarget);
 
+      const realRR = Math.abs(netLoss) > 0 ? (netWin / Math.abs(netLoss)).toFixed(2) : "0.00";
+
       box.innerHTML = `
         <div class="res-row"><span>每股風險距離</span><strong>${riskPerShare.toFixed(2)} 元</strong></div>
         <div class="res-row"><span>建議 1:${rr} 止盈價</span><strong class="val-win">${target.toFixed(2)} 元</strong></div>
         <div class="res-row"><span>預估淨虧損 (含稅費)</span><strong class="val-loss">${netLoss.toLocaleString()} 元</strong></div>
         <div class="res-row"><span>預估淨獲利 (含稅費)</span><strong class="val-win">+${netWin.toLocaleString()} 元</strong></div>
+        <div class="res-row"><span>扣稅費後實際風報比</span><strong>1 : ${realRR}</strong></div>
         <div style="margin-top:8px; font-size:0.75rem; color:var(--muted);">
           *已計入手續費 ${discount} 折與當沖證交稅 0.15%
         </div>
