@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股當沖強勢股戰情儀表板</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-hover: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --up: #ef4444;       /* 台股紅漲 */
+      --down: #22c55e;     /* 台股綠跌 */
+      --warn: #f59e0b;     /* 黃燈警示 */
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .meta { font-size: 0.85rem; color: var(--muted); }
+    .badge {
+      display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
+      background: #0ea5e922; color: var(--accent); border: 1px solid #0ea5e955;
+    }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center;
+    }
+    .btn {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 0.875rem; transition: 0.15s;
+    }
+    .btn:hover { background: var(--panel-hover); }
+    .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    .layout {
+      display: grid; grid-template-columns: 1fr 330px; gap: 16px; align-items: start;
+    }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; transition: 0.15s; position: relative;
+    }
+    .card:hover { border-color: #475569; }
+    .card-top {
+      display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;
+    }
+    .stock-title { font-size: 1.05rem; font-weight: 700; }
+    .stock-code { font-size: 0.85rem; color: var(--muted); font-weight: 400; margin-left: 4px; }
+    .market-tag {
+      font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; font-weight: 600;
+    }
+    .tag-twse { background: #3b82f633; color: #93c5fd; }
+    .tag-tpex { background: #a855f733; color: #d8b4fe; }
+    .price-row {
+      display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
+    }
+    .close-price { font-size: 1.4rem; font-weight: 700; color: var(--up); }
+    .vol-info { font-size: 0.8rem; color: var(--muted); }
+    .levels {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.82rem;
+      background: #0f172a88; padding: 8px; border-radius: 8px; margin-bottom: 10px;
+    }
+    .level-item span { color: var(--muted); display: block; font-size: 0.72rem; }
+    .level-up { color: #fca5a5; font-weight: 600; }
+    .level-mid { color: #fde68a; font-weight: 600; }
+    .level-sup { color: #86efac; font-weight: 600; }
+    .live-box {
+      display: flex; gap: 6px; align-items: center; margin-bottom: 8px;
+    }
+    .live-box input {
+      width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 6px 8px; border-radius: 6px; font-size: 0.85rem;
+    }
+    .signal {
+      font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; font-weight: 600;
+      white-space: nowrap; min-width: 82px; text-align: center;
+    }
+    .sig-green { background: #22c55e22; color: #4ade80; border: 1px solid #22c55e55; }
+    .sig-yellow { background: #f59e0b22; color: #fbbf24; border: 1px solid #f59e0b55; }
+    .sig-red { background: #ef444422; color: #f87171; border: 1px solid #ef444455; }
+    .sig-gray { background: #64748b22; color: #94a3b8; border: 1px solid #64748b55; }
+    .card-note { font-size: 0.78rem; color: var(--muted); margin-bottom: 10px; }
+    .btn-calc {
+      width: 100%; background: #38bdf822; color: var(--accent); border: 1px solid #38bdf855;
+      padding: 6px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; font-weight: 600;
+    }
+    .btn-calc:hover { background: #38bdf833; }
+
+    .sidebar {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; position: sticky; top: 16px;
+    }
+    .sidebar h2 { font-size: 1.05rem; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 7px 10px; border-radius: 6px; font-size: 0.9rem;
+    }
+    .result-box {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-top: 12px; font-size: 0.85rem;
+    }
+    .res-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .res-row:last-child { margin-bottom: 0; }
+    .val-win { color: #f87171; font-weight: 700; }
+    .val-loss { color: #4ade80; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>台股當沖強勢股戰情儀表板 <span class="badge" id="data-source-badge">載入中...</span></h1>
+        <div class="meta" id="update-time">正在讀取 dashboard_data.json...</div>
+      </div>
+      <button class="btn" onclick="loadDashboardData()">重新整理資料</button>
+    </header>
+
+    <div class="controls">
+      <button class="btn active" data-filter="ALL" onclick="setFilter('ALL', this)">全部 (10)</button>
+      <button class="btn" data-filter="TWSE" onclick="setFilter('TWSE', this)">上市 (TWSE)</button>
+      <button class="btn" data-filter="TPEx" onclick="setFilter('TPEx', this)">上櫃 (TPEx)</button>
+    </div>
+
+    <div class="layout">
+      <div class="grid" id="cards-grid"></div>
+
+      <aside class="sidebar">
+        <h2>1:3 風報比試算（現股當沖）</h2>
+        <div class="field">
+          <label>標的代號 / 名稱</label>
+          <input type="text" id="calc-name" placeholder="點選左側卡片自動代入" />
+        </div>
+        <div class="field">
+          <label>預計進場價 (元)</label>
+          <input type="number" id="calc-entry" step="0.05" oninput="runCalc()" />
+        </div>
+        <div class="field">
+          <label>停損價 (元) — 預設強弱分界/支撐</label>
+          <input type="number" id="calc-stop" step="0.05" oninput="runCalc()" />
+        </div>
+        <div class="field">
+          <label>交易張數 (1張=1000股)</label>
+          <input type="number" id="calc-lots" value="1" min="1" step="1" oninput="runCalc()" />
+        </div>
+        <div class="field">
+          <label>手續費折數 (例如 2.8 折填 0.28)</label>
+          <input type="number" id="calc-discount" value="0.28" step="0.01" oninput="runCalc()" />
+        </div>
+
+        <div class="result-box" id="calc-result">
+          <div style="color: var(--muted); text-align: center;">請點選左側任一檔「代入 1:3 試算」</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // 若尚未放置 dashboard_data.json，預設使用 12/21 名單作為展示
+    const FALLBACK_DATA = {
+      data_date: "2026-12-18 (示範資料)",
+      updated_at: "等待 GitHub Actions 自動寫入 dashboard_data.json",
+      stocks: [
+        { code: "2464", name: "盟立", market: "TWSE", close: 198.50, change_pct: 9.97, volume_lots: 42662, limit_up: 218.00, resistance: 200.00, mid: 189.50, support: 180.50, note: "北美機器人供應鏈，外資大買 5,060 張" },
+        { code: "2049", name: "上銀", market: "TWSE", close: 348.00, change_pct: 8.58, volume_lots: 20970, limit_up: 382.50, resistance: 352.50, mid: 342.75, support: 333.00, note: "傳動元件龍頭，量增逾 3.3 倍換手充足" },
+        { code: "2359", name: "所羅門", market: "TWSE", close: 116.00, change_pct: 9.95, volume_lots: 15690, limit_up: 127.50, resistance: 120.00, mid: 111.00, support: 106.00, note: "實體 AI 機器人視覺，光頭紅 K 漲停" },
+        { code: "4576", name: "大銀微系統", market: "TWSE", close: 288.00, change_pct: 9.92, volume_lots: 6862, limit_up: 316.50, resistance: 300.00, mid: 285.00, support: 282.00, note: "連 3 漲停創波段新高，留意 300 元關卡" },
+        { code: "4526", name: "東台", market: "TWSE", close: 40.15, change_pct: 10.00, volume_lots: 4219, limit_up: 44.15, resistance: 42.50, mid: 39.43, support: 38.70, note: "PCB 鑽孔機事業分割＋工具機跳空突破" },
+        { code: "3105", name: "穩懋", market: "TPEx", close: 586.00, change_pct: 0.17, volume_lots: 64499, limit_up: 644.00, resistance: 606.90, mid: 602.50, support: 570.00, note: "成交額 391 億天量，三大法人大買 9,441 張" },
+        { code: "8234", name: "新漢", market: "TPEx", close: 78.40, change_pct: 9.96, volume_lots: 8581, limit_up: 86.20, resistance: 80.00, mid: 76.10, support: 73.80, note: "機器人控制器指標，量增逾 55% 鎖漲停" },
+        { code: "3147", name: "大綜", market: "TPEx", close: 396.50, change_pct: 9.99, volume_lots: 5042, limit_up: 436.00, resistance: 400.00, mid: 379.75, support: 363.00, note: "系統整合＋資安雙題材，創歷史新高" },
+        { code: "8374", name: "羅昇", market: "TPEx", close: 74.30, change_pct: 9.91, volume_lots: 0, limit_up: 81.70, resistance: 77.00, mid: 70.95, support: 67.60, note: "自動化控制連 2 漲停，進場前先確認量能" },
+        { code: "6535", name: "順藥", market: "TPEx", close: 75.90, change_pct: 10.00, volume_lots: 0, limit_up: 83.40, resistance: 80.00, mid: 72.30, support: 68.70, note: "生技防禦輪動漲停，進場前先確認量能" }
+      ]
+    };
+
+    let currentData = FALLBACK_DATA;
+    let currentFilter = "ALL";
+
+    async function loadDashboardData() {
+      const badge = document.getElementById("data-source-badge");
+      try {
+        const res = await fetch(`./dashboard_data.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("not found");
+        const json = await res.json();
+        currentData = json;
+        badge.innerText = "已連線 dashboard_data.json";
+      } catch (e) {
+        currentData = FALLBACK_DATA;
+        badge.innerText = "預設示範資料";
+      }
+      document.getElementById("update-time").innerText =
+        `資料日期：${currentData.data_date} ｜ 更新時間：${currentData.updated_at}`;
+      renderCards();
+    }
+
+    function setFilter(filter, btnEl) {
+      currentFilter = filter;
+      document.querySelectorAll(".controls .btn").forEach(b => b.classList.remove("active"));
+      btnEl.classList.add("active");
+      renderCards();
+    }
+
+    function getSignal(price, mid, support) {
+      if (!price || isNaN(price)) return { cls: "sig-gray", text: "待輸入現價" };
+      if (price >= mid) return { cls: "sig-green", text: "偏多觀察" };
+      if (price >= support) return { cls: "sig-yellow", text: "回測中值" };
+      return { cls: "sig-red", text: "跌破支撐" };
+    }
+
+    function updateLiveSignal(code, mid, support) {
+      const val = parseFloat(document.getElementById(`live-${code}`).value);
+      const sigEl = document.getElementById(`sig-${code}`);
+      const sig = getSignal(val, mid, support);
+      sigEl.className = `signal ${sig.cls}`;
+      sigEl.innerText = sig.text;
+    }
+
+    function renderCards() {
+      const grid = document.getElementById("cards-grid");
+      const list = currentData.stocks.filter(s => currentFilter === "ALL" || s.market === currentFilter);
+      grid.innerHTML = list.map(s => {
+        const volText = s.volume_lots > 0 ? `${s.volume_lots.toLocaleString()} 張` : "量能待確認";
+        const marketClass = s.market === "TWSE" ? "tag-twse" : "tag-tpex";
+        const marketLabel = s.market === "TWSE" ? "上市" : "上櫃";
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div>
+                <span class="stock-title">${s.name}</span>
+                <span class="stock-code">${s.code}</span>
+              </div>
+              <span class="market-tag ${marketClass}">${marketLabel}</span>
+            </div>
+            <div class="price-row">
+              <div class="close-price">${s.close.toFixed(2)}</div>
+              <div class="vol-info">+${s.change_pct}% ｜ ${volText}</div>
+            </div>
+            <div class="levels">
+              <div class="level-item"><span>漲停價</span><strong class="level-up">${s.limit_up.toFixed(2)}</strong></div>
+              <div class="level-item"><span>關鍵壓力</span><strong class="level-up">${s.resistance.toFixed(2)}</strong></div>
+              <div class="level-item"><span>強弱分界 (中值)</span><strong class="level-mid">${s.mid.toFixed(2)}</strong></div>
+              <div class="level-item"><span>關鍵支撐</span><strong class="level-sup">${s.support.toFixed(2)}</strong></div>
+            </div>
+            <div class="live-box">
+              <input type="number" step="0.05" id="live-${s.code}" placeholder="輸入即時價判定燈號"
+                oninput="updateLiveSignal('${s.code}', ${s.mid}, ${s.support})" />
+              <div class="signal sig-gray" id="sig-${s.code}">待輸入現價</div>
+            </div>
+            <div class="card-note">${s.note || ""}</div>
+            <button class="btn-calc" onclick="fillCalc('${s.code} ${s.name}', ${s.close}, ${s.mid})">
+              代入 1:3 風報比試算
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function fillCalc(name, entry, stop) {
+      document.getElementById("calc-name").value = name;
+      document.getElementById("calc-entry").value = entry;
+      document.getElementById("calc-stop").value = stop;
+      runCalc();
+    }
+
+    function runCalc() {
+      const entry = parseFloat(document.getElementById("calc-entry").value);
+      const stop = parseFloat(document.getElementById("calc-stop").value);
+      const lots = parseInt(document.getElementById("calc-lots").value) || 1;
+      const discount = parseFloat(document.getElementById("calc-discount").value) || 0.28;
+      const box = document.getElementById("calc-result");
+
+      if (!entry || !stop || entry <= stop) {
+        box.innerHTML = `<div style="color: var(--warn);">請確認「預計進場價」大於「停損價」</div>`;
+        return;
+      }
+
+      const shares = lots * 1000;
+      const riskPerShare = entry - stop;
+      const target = entry + riskPerShare * 3; // 1:3 目標價
+
+      const feeRate = 0.001425 * discount;
+      const taxRate = 0.0015; // 現股當沖證交稅減半 0.15%
+
+      const costStop = Math.round(entry * shares * feeRate) + Math.round(stop * shares * (feeRate + taxRate));
+      const netLoss = Math.round((stop - entry) * shares - costStop);
+
+      const costTarget = Math.round(entry * shares * feeRate) + Math.round(target * shares * (feeRate + taxRate));
+      const netWin = Math.round((target - entry) * shares - costTarget);
+
+      box.innerHTML = `
+        <div class="res-row"><span>每股風險距離</span><strong>${riskPerShare.toFixed(2)} 元</strong></div>
+        <div class="res-row"><span>建議 1:3 止盈價</span><strong class="val-win">${target.toFixed(2)} 元</strong></div>
+        <div class="res-row"><span>預估淨虧損 (含稅費)</span><strong class="val-loss">${netLoss.toLocaleString()} 元</strong></div>
+        <div class="res-row"><span>預估淨獲利 (含稅費)</span><strong class="val-win">+${netWin.toLocaleString()} 元</strong></div>
+        <div style="margin-top:8px; font-size:0.75rem; color:var(--muted);">
+          *已計入手續費 ${discount} 折與當沖證交稅 0.15%
+        </div>
+      `;
+    }
+
+    loadDashboardData();
+  </script>
+</body>
+</html>
