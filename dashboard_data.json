@@ -1,0 +1,17 @@
+async function loadDashboardData() {
+  try {
+    // 加上時間戳，確保每次打開都抓到最新盤後更新的 JSON
+    const res = await fetch(`./dashboard_data.json?t=${Date.now()}`);
+    if (!res.ok) throw new Error("找不到 dashboard_data.json");
+    const data = await res.json();
+
+    document.getElementById("update-time").innerText =
+      `資料日期：${data.data_date}｜更新時間：${data.updated_at}`;
+
+    renderCards(data.stocks); // 將 10 檔股票渲染成卡片與紅黃綠燈
+  } catch (err) {
+    console.error("讀取失敗：", err);
+  }
+}
+
+loadDashboardData();
