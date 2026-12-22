@@ -30,7 +30,8 @@
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
     }
-    header h1 { font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    header h1 { font-size: 1.35rem; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .meta { font-size: 0.85rem; color: var(--muted); }
     .badge {
       display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px;
@@ -45,6 +46,9 @@
     }
     .btn:hover { background: var(--panel-hover); }
     .btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    .btn-accent { background: #0ea5e922; color: var(--accent); border-color: #0ea5e955; }
+    .btn-accent:hover { background: #0ea5e933; }
+
     .layout {
       display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start;
     }
@@ -131,6 +135,25 @@
     .res-row:last-child { margin-bottom: 0; }
     .val-win { color: #f87171; font-weight: 700; }
     .val-loss { color: #4ade80; font-weight: 700; }
+
+    /* 手動貼上 JSON 彈窗 */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: #000000aa;
+      align-items: center; justify-content: center; padding: 16px; z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 560px; padding: 18px;
+    }
+    .modal h3 { font-size: 1.05rem; margin-bottom: 8px; }
+    .modal p { font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+    .modal textarea {
+      width: 100%; height: 220px; background: #0f172a; border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 10px; font-family: monospace; font-size: 0.8rem;
+      margin-bottom: 12px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
   </style>
 </head>
 <body>
@@ -140,13 +163,16 @@
         <h1>台股當沖強勢股戰情儀表板 <span class="badge" id="data-source-badge">載入中...</span></h1>
         <div class="meta" id="update-time">正在讀取 dashboard_data.json...</div>
       </div>
-      <button class="btn" onclick="loadDashboardData()">重新整理資料</button>
+      <div class="header-actions">
+        <button class="btn btn-accent" onclick="openJsonModal()">貼上 JSON 手動更新</button>
+        <button class="btn" onclick="loadDashboardData()">重新整理資料</button>
+      </div>
     </header>
 
     <div class="controls">
-      <button class="btn active" data-filter="ALL" onclick="setFilter('ALL', this)">全部 (10)</button>
-      <button class="btn" data-filter="TWSE" onclick="setFilter('TWSE', this)">上市 (TWSE)</button>
-      <button class="btn" data-filter="TPEx" onclick="setFilter('TPEx', this)">上櫃 (TPEx)</button>
+      <button class="btn active" data-filter="ALL" onclick="setFilter('ALL', this)">全部 (<span id="count-all">10</span>)</button>
+      <button class="btn" data-filter="TWSE" onclick="setFilter('TWSE', this)">上市 (<span id="count-twse">5</span>)</button>
+      <button class="btn" data-filter="TPEx" onclick="setFilter('TPEx', this)">上櫃 (<span id="count-tpex">5</span>)</button>
     </div>
 
     <div class="layout">
@@ -192,26 +218,65 @@
     </div>
   </div>
 
+  <!-- 手動貼上 JSON 視窗 -->
+  <div class="modal-backdrop" id="json-modal">
+    <div class="modal">
+      <h3>貼上 JSON 立刻更新名單</h3>
+      <p>如果 GitHub Actions 尚未自動更新，你可以把最新的 JSON 貼在這裡，立刻切換 10 檔當沖名單（僅儲存在你的瀏覽器）。</p>
+      <textarea id="json-input" placeholder='{"data_date":"2026-12-22","updated_at":"...","stocks":[...]}'></textarea>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeJsonModal()">取消</button>
+        <button class="btn active" onclick="applyManualJson()">確認套用</button>
+      </div>
+    </div>
+  </div>
+
   <script>
+    // 最新 2026-12-21 盤後（供 12/22 當沖觀察）的 10 檔名單作為預設資料
     const FALLBACK_DATA = {
-      data_date: "2026-12-18 (示範資料)",
-      updated_at: "等待 GitHub Actions 自動寫入 dashboard_data.json",
+      data_date: "2026-12-21 (12/22 觀察名單)",
+      updated_at: "內建最新名單｜等待 dashboard_data.json 自動覆蓋",
       stocks: [
-        { code: "2464", name: "盟立", market: "TWSE", close: 198.50, change_pct: 9.97, volume_lots: 42662, limit_up: 218.00, resistance: 200.00, mid: 189.50, support: 180.50, note: "北美機器人供應鏈，外資大買 5,060 張" },
-        { code: "2049", name: "上銀", market: "TWSE", close: 348.00, change_pct: 8.58, volume_lots: 20970, limit_up: 382.50, resistance: 352.50, mid: 342.75, support: 333.00, note: "傳動元件龍頭，量增逾 3.3 倍換手充足" },
-        { code: "2359", name: "所羅門", market: "TWSE", close: 116.00, change_pct: 9.95, volume_lots: 15690, limit_up: 127.50, resistance: 120.00, mid: 111.00, support: 106.00, note: "實體 AI 機器人視覺，光頭紅 K 漲停" },
-        { code: "4576", name: "大銀微系統", market: "TWSE", close: 288.00, change_pct: 9.92, volume_lots: 6862, limit_up: 316.50, resistance: 300.00, mid: 285.00, support: 282.00, note: "連 3 漲停創波段新高，留意 300 元關卡" },
-        { code: "4526", name: "東台", market: "TWSE", close: 40.15, change_pct: 10.00, volume_lots: 4219, limit_up: 44.15, resistance: 42.50, mid: 39.43, support: 38.70, note: "PCB 鑽孔機事業分割＋工具機跳空突破" },
-        { code: "3105", name: "穩懋", market: "TPEx", close: 586.00, change_pct: 0.17, volume_lots: 64499, limit_up: 644.00, resistance: 606.90, mid: 602.50, support: 570.00, note: "成交額 391 億天量，三大法人大買 9,441 張" },
-        { code: "8234", name: "新漢", market: "TPEx", close: 78.40, change_pct: 9.96, volume_lots: 8581, limit_up: 86.20, resistance: 80.00, mid: 76.10, support: 73.80, note: "機器人控制器指標，量增逾 55% 鎖漲停" },
-        { code: "3147", name: "大綜", market: "TPEx", close: 396.50, change_pct: 9.99, volume_lots: 5042, limit_up: 436.00, resistance: 400.00, mid: 379.75, support: 363.00, note: "系統整合＋資安雙題材，創歷史新高" },
-        { code: "8374", name: "羅昇", market: "TPEx", close: 74.30, change_pct: 9.91, volume_lots: 0, limit_up: 81.70, resistance: 77.00, mid: 70.95, support: 67.60, note: "自動化控制連 2 漲停，進場前先確認量能" },
-        { code: "6535", name: "順藥", market: "TPEx", close: 75.90, change_pct: 10.00, volume_lots: 0, limit_up: 83.40, resistance: 80.00, mid: 72.30, support: 68.70, note: "生技防禦輪動漲停，進場前先確認量能" }
+        { code: "6285", name: "啟碁", market: "TWSE", close: 277.00, change_pct: 9.92, volume_lots: 49496, limit_up: 304.50, resistance: 300.00, mid: 271.75, support: 266.50, note: "低軌衛星＋800G 交換器，外資大買 8,679 張" },
+        { code: "2049", name: "上銀", market: "TWSE", close: 382.50, change_pct: 9.91, volume_lots: 25024, limit_up: 420.50, resistance: 400.00, mid: 366.25, support: 350.00, note: "精密傳動元件龍頭，連 2 漲停留意 400 元關卡" },
+        { code: "3704", name: "合勤控", market: "TWSE", close: 50.80, change_pct: 9.84, volume_lots: 20857, limit_up: 55.80, resistance: 54.00, mid: 48.53, support: 50.00, note: "網通＋PQC 國防資安，外資大買 7,033 張" },
+        { code: "6166", name: "凌華", market: "TWSE", close: 139.50, change_pct: 9.84, volume_lots: 14183, limit_up: 153.00, resistance: 147.50, mid: 133.25, support: 127.00, note: "邊緣 AI＋機器人平台，11 月營收年增 50.7%" },
+        { code: "2395", name: "研華", market: "TWSE", close: 853.00, change_pct: 9.92, volume_lots: 10759, limit_up: 938.00, resistance: 900.00, mid: 814.50, support: 800.00, note: "IPC 龍頭創歷史天價，投信買超 3,307 張" },
+        { code: "3450", name: "聯鈞", market: "TPEx", close: 287.00, change_pct: 9.96, volume_lots: 5686, limit_up: 315.50, resistance: 300.00, mid: 274.75, support: 262.50, note: "矽光子／光通訊指標，光頭紅 K 逼近 300 元" },
+        { code: "6690", name: "安碁資訊", market: "TPEx", close: 366.00, change_pct: 9.91, volume_lots: 5236, limit_up: 402.50, resistance: 385.00, mid: 349.50, support: 333.00, note: "宏碁集團資安旗艦，後量子升級點火" },
+        { code: "4979", name: "華星光", market: "TPEx", close: 297.00, change_pct: 10.00, volume_lots: 5172, limit_up: 326.50, resistance: 300.00, mid: 284.25, support: 271.50, note: "QKD 量子安全光通訊，11 月 EPS 0.85 元" },
+        { code: "6697", name: "東捷資訊", market: "TPEx", close: 74.30, change_pct: 9.91, volume_lots: 4223, limit_up: 81.70, resistance: 80.00, mid: 70.95, support: 67.60, note: "企業資安與智慧製造，留意 80 元心理關卡" },
+        { code: "3163", name: "波若威", market: "TPEx", close: 379.50, change_pct: 10.00, volume_lots: 4118, limit_up: 417.00, resistance: 400.00, mid: 361.75, support: 344.00, note: "量子光通訊模組指標，放量創波段新高" }
       ]
     };
 
     let currentData = FALLBACK_DATA;
     let currentFilter = "ALL";
+
+    function fmtNum(val) {
+      const n = Number(val);
+      return Number.isFinite(n) ? n.toFixed(2) : "--";
+    }
+
+    function normalizeStocks(stocks) {
+      if (!Array.isArray(stocks)) return [];
+      return stocks.map(s => {
+        const close = Number(s.close) || 0;
+        return {
+          code: String(s.code || ""),
+          name: String(s.name || "未命名"),
+          market: s.market === "TPEx" ? "TPEx" : "TWSE",
+          close,
+          change_pct: Number(s.change_pct) || 0,
+          volume_lots: Number(s.volume_lots) || 0,
+          limit_up: Number(s.limit_up) || close * 1.1,
+          resistance: Number(s.resistance) || close * 1.03,
+          mid: Number(s.mid) || close,
+          support: Number(s.support) || close * 0.97,
+          note: String(s.note || "")
+        };
+      });
+    }
 
     async function loadDashboardData() {
       const badge = document.getElementById("data-source-badge");
@@ -219,15 +284,59 @@
         const res = await fetch(`./dashboard_data.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("not found");
         const json = await res.json();
-        currentData = json;
+        const normalized = normalizeStocks(json.stocks);
+        if (normalized.length === 0) throw new Error("empty stocks");
+        currentData = {
+          data_date: json.data_date || "最新盤後",
+          updated_at: json.updated_at || "已自動更新",
+          stocks: normalized
+        };
         badge.innerText = "已連線 dashboard_data.json";
       } catch (e) {
         currentData = FALLBACK_DATA;
-        badge.innerText = "預設示範資料";
+        badge.innerText = "內建 12/22 名單";
       }
+      updateHeaderAndCounts();
+      renderCards();
+    }
+
+    function updateHeaderAndCounts() {
       document.getElementById("update-time").innerText =
         `資料日期：${currentData.data_date} ｜ 更新時間：${currentData.updated_at}`;
-      renderCards();
+      const allCount = currentData.stocks.length;
+      const twseCount = currentData.stocks.filter(s => s.market === "TWSE").length;
+      const tpexCount = currentData.stocks.filter(s => s.market === "TPEx").length;
+      document.getElementById("count-all").innerText = allCount;
+      document.getElementById("count-twse").innerText = twseCount;
+      document.getElementById("count-tpex").innerText = tpexCount;
+    }
+
+    function openJsonModal() {
+      document.getElementById("json-modal").classList.add("open");
+    }
+
+    function closeJsonModal() {
+      document.getElementById("json-modal").classList.remove("open");
+    }
+
+    function applyManualJson() {
+      try {
+        const raw = document.getElementById("json-input").value.trim();
+        const parsed = JSON.parse(raw);
+        const normalized = normalizeStocks(parsed.stocks);
+        if (normalized.length === 0) throw new Error("stocks 陣列為空");
+        currentData = {
+          data_date: parsed.data_date || "手動匯入",
+          updated_at: parsed.updated_at || new Date().toLocaleString("zh-TW"),
+          stocks: normalized
+        };
+        document.getElementById("data-source-badge").innerText = "手動匯入資料";
+        updateHeaderAndCounts();
+        renderCards();
+        closeJsonModal();
+      } catch (err) {
+        alert("JSON 格式有誤，請確認內容包含 stocks 陣列後再試一次。");
+      }
     }
 
     function setFilter(filter, btnEl) {
@@ -273,10 +382,15 @@
     function renderCards() {
       const grid = document.getElementById("cards-grid");
       const list = currentData.stocks.filter(s => currentFilter === "ALL" || s.market === currentFilter);
+      if (list.length === 0) {
+        grid.innerHTML = `<div style="color: var(--muted); padding: 20px;">目前無符合條件的股票</div>`;
+        return;
+      }
       grid.innerHTML = list.map(s => {
         const volText = s.volume_lots > 0 ? `${s.volume_lots.toLocaleString()} 張` : "量能待確認";
         const marketClass = s.market === "TWSE" ? "tag-twse" : "tag-tpex";
         const marketLabel = s.market === "TWSE" ? "上市" : "上櫃";
+        const sign = s.change_pct >= 0 ? "+" : "";
         return `
           <div class="card">
             <div class="card-top">
@@ -287,14 +401,14 @@
               <span class="market-tag ${marketClass}">${marketLabel}</span>
             </div>
             <div class="price-row">
-              <div class="close-price">${s.close.toFixed(2)}</div>
-              <div class="vol-info">+${s.change_pct}% ｜ ${volText}</div>
+              <div class="close-price">${fmtNum(s.close)}</div>
+              <div class="vol-info">${sign}${s.change_pct.toFixed(2)}% ｜ ${volText}</div>
             </div>
             <div class="levels">
-              <div class="level-item"><span>漲停價</span><strong class="level-up">${s.limit_up.toFixed(2)}</strong></div>
-              <div class="level-item"><span>關鍵壓力</span><strong class="level-up">${s.resistance.toFixed(2)}</strong></div>
-              <div class="level-item"><span>強弱分界 (中值)</span><strong class="level-mid">${s.mid.toFixed(2)}</strong></div>
-              <div class="level-item"><span>關鍵支撐</span><strong class="level-sup">${s.support.toFixed(2)}</strong></div>
+              <div class="level-item"><span>漲停價</span><strong class="level-up">${fmtNum(s.limit_up)}</strong></div>
+              <div class="level-item"><span>關鍵壓力</span><strong class="level-up">${fmtNum(s.resistance)}</strong></div>
+              <div class="level-item"><span>強弱分界 (中值)</span><strong class="level-mid">${fmtNum(s.mid)}</strong></div>
+              <div class="level-item"><span>關鍵支撐</span><strong class="level-sup">${fmtNum(s.support)}</strong></div>
             </div>
             <div class="live-box">
               <input type="number" step="0.05" id="live-${s.code}" placeholder="輸入即時價判定燈號"
