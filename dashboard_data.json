@@ -1,17 +1,19 @@
-async function loadDashboardData() {
-  try {
-    // 加上時間戳，確保每次打開都抓到最新盤後更新的 JSON
-    const res = await fetch(`./dashboard_data.json?t=${Date.now()}`);
-    if (!res.ok) throw new Error("找不到 dashboard_data.json");
-    const data = await res.json();
-
-    document.getElementById("update-time").innerText =
-      `資料日期：${data.data_date}｜更新時間：${data.updated_at}`;
-
-    renderCards(data.stocks); // 將 10 檔股票渲染成卡片與紅黃綠燈
-  } catch (err) {
-    console.error("讀取失敗：", err);
-  }
+{
+  "data_date": "2026-12-22",
+  "updated_at": "2026-12-22 15:35",
+  "stocks": [
+    {
+      "code": "6285",
+      "name": "啟碁",
+      "market": "TWSE",
+      "close": 277.0,
+      "change_pct": 9.92,
+      "volume_lots": 49496,
+      "limit_up": 304.5,
+      "resistance": 300.0,
+      "mid": 271.75,
+      "support": 266.5,
+      "note": "量增價漲"
+    }
+  ]
 }
-
-loadDashboardData();
